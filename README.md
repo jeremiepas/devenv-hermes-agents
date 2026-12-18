@@ -155,6 +155,13 @@ Declare your own:
   decomposer matching descriptions.
 - Tool restriction is by toolset (`file`, `terminal`, `web`, …), not per tool name.
 
+## Shared memory (proposal)
+
+A self-hosted [Cognee](https://docs.cognee.ai) server (Neo4j + pgvector) as the Hermes
+memory provider, shared by the profiles: see
+[docs/proposals/0001-cognee-memory.md](docs/proposals/0001-cognee-memory.md) and the
+stack in [`cognee/`](cognee/).
+
 ## Learn more
 
 - [Hermes Agent](https://hermes-agent.nousresearch.com/docs) — profiles, kanban, skills

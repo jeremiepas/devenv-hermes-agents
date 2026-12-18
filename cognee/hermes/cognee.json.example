@@ -1,0 +1,22 @@
+{
+  "service_url": "http://127.0.0.1:8020",
+  "embedded": false,
+  "dataset": "hermes",
+  "recall_mode": "pinned",
+  "top_k": 5,
+  "auto_route": true,
+  "improve_on_end": true,
+  "improve_background": true,
+  "recall_budget": 8,
+  "recall_timeout": 60,
+  "recall_passage_chars": 1500,
+  "recall_context_chars": 8000,
+  "capture": true,
+  "capture_deny_tools": "terminal(aws:*)|terminal(asm-exec:*)",
+  "capture_redact": true,
+  "memory_steer": true,
+  "memory_hits": true,
+  "code_search_tool": false,
+  "code_graph_recall": false,
+  "update_check": false
+}

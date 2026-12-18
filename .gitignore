@@ -6,3 +6,6 @@ devenv.local.yaml
 .direnv
 # test scratch (hermes-agents-test)
 .hermes-test/
+
+# cognee secrets
+cognee/.env
