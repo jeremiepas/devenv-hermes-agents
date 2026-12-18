@@ -1,0 +1,114 @@
+# Self-hosted Cognee memory backend for Hermes Agent.
+# See docs/proposals/0001-cognee-memory.md for the why behind every choice.
+#
+#   cp cognee/.env.example cognee/.env   # fill in the secrets
+#   docker compose -f cognee/docker-compose.yml up -d
+#   cognee/scripts/mint-api-key.sh       # prints the COGNEE_API_KEY for Hermes
+#
+# Everything binds to 127.0.0.1 only. Host ports avoid the ones already taken on
+# this machine (Neo4j 7474-7478 / 7687-7691, Cognee plugin default 8011).
+
+name: hermes-cognee
+
+services:
+  cognee:
+    image: cognee/cognee:1.6.16
+    restart: unless-stopped
+    depends_on:
+      neo4j:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      # Server
+      HTTP_PORT: "8000"
+      BIND_ADDRESS: "0.0.0.0"
+      ENABLE_AUTO_MIGRATIONS: "true"
+      # Neo4j Community has a single database: per-dataset databases need
+      # Enterprise/Aura, so backend access control stays off (Cognee docs).
+      ENABLE_BACKEND_ACCESS_CONTROL: "false"
+      # ...which would also turn authentication off: force it back on so every
+      # call needs the X-Api-Key Hermes holds.
+      REQUIRE_AUTHENTICATION: "true"
+      TELEMETRY_DISABLED: "1"
+      # Graph store: Neo4j (APOC loaded, needed for typed node labels)
+      GRAPH_DATABASE_PROVIDER: "neo4j"
+      GRAPH_DATABASE_URL: "bolt://neo4j:7687"
+      GRAPH_DATABASE_NAME: "neo4j"
+      GRAPH_DATABASE_USERNAME: "neo4j"
+      # Vector store: pgvector (Neo4j is not a supported Cognee vector store)
+      VECTOR_DB_PROVIDER: "pgvector"
+      VECTOR_DB_HOST: "postgres"
+      VECTOR_DB_PORT: "5432"
+      VECTOR_DB_NAME: "cognee_db"
+      VECTOR_DB_USERNAME: "cognee"
+      # Relational store: same Postgres instance
+      DB_PROVIDER: "postgres"
+      DB_HOST: "postgres"
+      DB_PORT: "5432"
+      DB_NAME: "cognee_db"
+      DB_USERNAME: "cognee"
+      # Default user the API key is minted for (password comes from .env)
+      DEFAULT_USER_EMAIL: "hermes@example.com"
+    ports:
+      - "127.0.0.1:8020:8000"
+    volumes:
+      # The image's SYSTEM_ROOT_DIRECTORY / DATA_ROOT_DIRECTORY
+      - cognee-storage:/cognee-storage
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')\""]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+
+  neo4j:
+    # 5.26 LTS is the version Cognee's own compose pins for driver compatibility.
+    image: neo4j:5.26-community
+    restart: unless-stopped
+    environment:
+      NEO4J_AUTH: "neo4j/${NEO4J_PASSWORD:?set NEO4J_PASSWORD in cognee/.env}"
+      NEO4J_PLUGINS: '["apoc"]'
+      NEO4J_dbms_security_procedures_unrestricted: "apoc.*"
+      # Sized for a personal memory graph next to five other local Neo4j instances.
+      NEO4J_server_memory_heap_initial__size: "512m"
+      NEO4J_server_memory_heap_max__size: "1g"
+      NEO4J_server_memory_pagecache_size: "512m"
+    ports:
+      - "127.0.0.1:7479:7474"
+      - "127.0.0.1:7692:7687"
+    volumes:
+      - neo4j-data:/data
+      - neo4j-plugins:/plugins
+    healthcheck:
+      test: ["CMD-SHELL", "cypher-shell -u neo4j -p \"$${NEO4J_AUTH#neo4j/}\" 'RETURN apoc.version()' >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+      start_period: 30s
+
+  postgres:
+    # pgvector >= 0.7.0 is required (halfvec + HNSW).
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: "cognee"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in cognee/.env}"
+      POSTGRES_DB: "cognee_db"
+    ports:
+      - "127.0.0.1:5434:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./scripts/init-pgvector.sql:/docker-entrypoint-initdb.d/00-pgvector.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cognee -d cognee_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  cognee-storage:
+  neo4j-data:
+  neo4j-plugins:
+  postgres-data:
